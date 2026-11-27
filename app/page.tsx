@@ -1,17 +1,74 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { useSimulator } from "@/hooks/useSimulator";
 import { formatHour, PARAMS } from "@/lib/simulation";
+import { explorerTxUrl } from "@/lib/solana";
+import { SolanaProviders } from "@/components/SolanaProviders";
+import { ChannelPanel } from "@/components/ChannelPanel";
 
-// Pantalla de prueba de la Fase 3. En la Fase 5 se reemplaza por el dashboard completo.
+// Pantalla de prueba (Fases 3 y 4). En la Fase 5 se reemplaza por el dashboard completo.
 export default function Home() {
-  const sim = useSimulator();
+  return (
+    <SolanaProviders>
+      <Simulator />
+    </SolanaProviders>
+  );
+}
+
+type SettleResult = { txHash: string; energyKwh: number; amountLamports: number; dbError: string | null };
+
+function Simulator() {
+  const [onChain, setOnChain] = useState(true);
+  const [lastSettle, setLastSettle] = useState<SettleResult | null>(null);
+  const [settleError, setSettleError] = useState<string | null>(null);
+
+  // Liquidación real: el servidor firma con la llave del medidor y paga en Solana
+  const settleOnChain = useCallback(async (energyKwh: number) => {
+    try {
+      const res = await fetch("/api/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ energyKwh }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setSettleError(data.error ?? "Error desconocido");
+        return false;
+      }
+      setSettleError(data.dbError ? `Pago hecho, pero no se guardó en Supabase: ${data.dbError}` : null);
+      setLastSettle(data);
+      return true;
+    } catch (e) {
+      setSettleError(String(e));
+      return false;
+    }
+  }, []);
+
+  const sim = useSimulator(onChain ? settleOnChain : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
 
   return (
     <main className="mx-auto max-w-3xl p-6 font-sans">
-      <h1 className="text-2xl font-bold">SolarP2P Microgrid — simulador (Fase 3)</h1>
+      <h1 className="text-2xl font-bold">SolarP2P Microgrid — simulador</h1>
       <p className="text-sm text-gray-500">Santa Isabel, Azuay · datos PVGIS de agosto</p>
+
+      <ChannelPanel />
+
+      <label className="mt-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={onChain} onChange={(e) => setOnChain(e.target.checked)} />
+        Liquidar en Solana devnet (si lo desmarcas, las liquidaciones son simuladas)
+      </label>
+
+      {lastSettle && (
+        <p className="mt-2 text-sm text-green-700">
+          Último pago: {lastSettle.energyKwh.toFixed(3)} kWh → {lastSettle.amountLamports.toLocaleString()} lamports ·{" "}
+          <a className="underline" href={explorerTxUrl(lastSettle.txHash)} target="_blank" rel="noreferrer">
+            ver transacción
+          </a>
+        </p>
+      )}
+      {settleError && <p className="mt-2 text-sm text-red-600">Liquidación: {settleError}</p>}
 
       <div className="mt-6 flex items-center gap-4">
         <button
@@ -29,7 +86,7 @@ export default function Home() {
         <Stat label="Consumo Casa Solar" value={`${(sim.last?.houseKw ?? 0).toFixed(2)} kW`} />
         <Stat label="Demanda Casa Vecina" value={`${(sim.last?.neighborKw ?? 0).toFixed(2)} kW`} />
         <Stat label="Flujo P2P" value={`${(sim.last?.p2pKw ?? 0).toFixed(3)} kW`} />
-        <Stat label="Liquidaciones (simuladas)" value={`${sim.settlements} · ${sim.settledKwh.toFixed(3)} kWh`} />
+        <Stat label={onChain ? "Liquidaciones en Solana" : "Liquidaciones (simuladas)"} value={`${sim.settlements} · ${sim.settledKwh.toFixed(3)} kWh`} />
       </section>
 
       <section className="mt-6">
