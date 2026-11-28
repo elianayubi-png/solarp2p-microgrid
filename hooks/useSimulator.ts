@@ -5,9 +5,8 @@ import { DAY_START } from "@/lib/solarData";
 import { computeTick, nextHour, PARAMS, type Controls, type TickResult } from "@/lib/simulation";
 
 /**
- * Función que liquida la energía acumulada.
- * Devuelve true si el pago se confirmó. En la Fase 4 se conecta al contrato;
- * mientras tanto, si no se pasa ninguna, la liquidación se simula localmente.
+ * Función que liquida la energía acumulada. Devuelve true si el pago se confirmó.
+ * Si no se pasa ninguna (pagos en pausa), la energía se acumula y se paga cuando se reactiven.
  */
 export type SettleFn = (energyKwh: number) => Promise<boolean>;
 
@@ -40,11 +39,14 @@ export function useSimulator(settle?: SettleFn) {
   const runSettlement = useCallback(async () => {
     // El "candado": nunca dos liquidaciones a la vez
     if (settlingRef.current || accRef.current < PARAMS.THRESHOLD_KWH) return;
+    // Sin función de pago (pagos en pausa): la energía se sigue acumulando y se paga después
+    const settleFn = settleRef.current;
+    if (!settleFn) return;
     settlingRef.current = true;
     setSettling(true);
     const amount = accRef.current;
     try {
-      const ok = settleRef.current ? await settleRef.current(amount) : true;
+      const ok = await settleFn(amount);
       if (ok) {
         // Solo se descuenta lo liquidado; lo que llegó mientras tanto se conserva
         accRef.current = Math.max(0, accRef.current - amount);

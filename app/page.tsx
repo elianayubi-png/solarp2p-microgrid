@@ -29,6 +29,44 @@ function Dashboard() {
   const [totals, setTotals] = useState<Totals | null>(null);
   const [rows, setRows] = useState<TransactionRow[]>([]);
   const [txError, setTxError] = useState<string | null>(null);
+  const [pin, setPin] = useState("");
+  const [pinOk, setPinOk] = useState(false);
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  // El PIN se recuerda solo en esta pestaña (se borra al cerrarla)
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("demoPin");
+      if (saved) void verifyPin(saved);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function verifyPin(value: string) {
+    try {
+      const data = await (
+        await fetch("/api/pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin: value }),
+        })
+      ).json();
+      if (data.ok) {
+        setPin(value);
+        setPinOk(true);
+        setPinMsg(null);
+        try {
+          sessionStorage.setItem("demoPin", value);
+        } catch {}
+      } else {
+        setPinOk(false);
+        setPinMsg(data.error ?? "PIN incorrecto");
+      }
+    } catch (e) {
+      setPinOk(false);
+      setPinMsg(String(e));
+    }
+  }
 
   const loadTransactions = useCallback(async () => {
     try {
@@ -55,7 +93,7 @@ function Dashboard() {
         const res = await fetch("/api/settle", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ energyKwh }),
+          body: JSON.stringify({ energyKwh, pin }),
         });
         const data = await res.json();
         if (!data.ok) {
@@ -71,10 +109,11 @@ function Dashboard() {
         return false;
       }
     },
-    [loadTransactions]
+    [loadTransactions, pin]
   );
 
-  const sim = useSimulator(onChain ? settleOnChain : undefined);
+  const paymentsActive = onChain && pinOk;
+  const sim = useSimulator(paymentsActive ? settleOnChain : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
   const last = sim.last;
 
@@ -131,7 +170,13 @@ function Dashboard() {
               <div className="mt-1 h-2.5 w-full rounded-full bg-slate-200">
                 <div className="h-2.5 rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
               </div>
-              <p className="mt-1 h-4 text-xs text-slate-500">{sim.settling ? "Liquidando en Solana…" : ""}</p>
+              <p className="mt-1 h-4 text-xs text-slate-500">
+                {sim.settling
+                  ? "Liquidando en Solana…"
+                  : !paymentsActive && sim.accumulated >= PARAMS.THRESHOLD_KWH
+                    ? "Pagos en pausa: la energía se acumula y se pagará al activarlos"
+                    : ""}
+              </p>
             </div>
 
             <div className="space-y-3">
@@ -159,6 +204,48 @@ function Dashboard() {
               <input type="checkbox" checked={onChain} onChange={(e) => setOnChain(e.target.checked)} />
               Liquidar en Solana devnet
             </label>
+
+            {/* PIN del operador: reemplaza, en la simulación, la firma de un medidor físico */}
+            {pinOk ? (
+              <p className="text-sm text-emerald-700">
+                PIN del demo verificado: los pagos están habilitados.{" "}
+                <button
+                  className="underline"
+                  onClick={() => {
+                    setPinOk(false);
+                    setPin("");
+                    try {
+                      sessionStorage.removeItem("demoPin");
+                    } catch {}
+                  }}
+                >
+                  Salir
+                </button>
+              </p>
+            ) : (
+              <form
+                className="space-y-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void verifyPin(pin);
+                }}
+              >
+                <label className="block text-sm">PIN del demo (solo el equipo que presenta)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                    placeholder="Sin PIN, la simulación corre pero no paga"
+                  />
+                  <button type="submit" className="rounded-lg bg-slate-900 px-3 py-1 text-sm text-white">
+                    Activar
+                  </button>
+                </div>
+                {pinMsg && <p className="text-xs text-red-600">{pinMsg}</p>}
+              </form>
+            )}
 
             {lastSettle && (
               <p className="text-sm text-emerald-700">
