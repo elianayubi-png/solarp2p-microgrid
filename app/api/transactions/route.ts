@@ -22,6 +22,15 @@ export type Totals = {
   count: number;
 };
 
+export type BuyerSummary = {
+  buyer: string;
+  energyKwh: number;
+  amountSol: number;
+  amountUsd: number;
+  count: number;
+  lastAt: string;
+};
+
 // Últimas transacciones + totales para los KPIs del dashboard.
 export async function GET() {
   await connection();
@@ -57,5 +66,19 @@ export async function GET() {
     { energyKwh: 0, savingsUsd: 0, incomeUsd: 0, incomeSol: 0, co2Kg: 0, count: 0 }
   );
 
-  return NextResponse.json({ ok: true, totals, rows: rows.slice(0, 20) });
+  // Resumen por Casa Vecina: cuánta energía compró y cuánto pagó cada wallet
+  const map = new Map<string, BuyerSummary>();
+  for (const r of rows) {
+    const key = r.buyer_wallet ?? "desconocida";
+    const b = map.get(key) ?? { buyer: key, energyKwh: 0, amountSol: 0, amountUsd: 0, count: 0, lastAt: r.created_at };
+    b.energyKwh += r.energy_kwh;
+    b.amountSol += r.amount_sol;
+    b.amountUsd += r.amount_usd;
+    b.count += 1;
+    if (r.created_at > b.lastAt) b.lastAt = r.created_at;
+    map.set(key, b);
+  }
+  const byBuyer = [...map.values()].sort((a, b) => b.energyKwh - a.energyKwh);
+
+  return NextResponse.json({ ok: true, totals, rows: rows.slice(0, 20), byBuyer });
 }
