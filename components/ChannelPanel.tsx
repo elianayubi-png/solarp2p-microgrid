@@ -22,6 +22,47 @@ const WalletMultiButton = dynamic(
   { ssr: false }
 );
 
+/** Recorre el error y sus causas internas (Phantom, Anchor, Solana) para mostrar el detalle real. */
+function describeError(e: unknown): { hint: string | null; detail: string } {
+  const parts: string[] = [];
+  const logs: string[] = [];
+  let cur: unknown = e;
+  for (let i = 0; i < 5 && cur; i++) {
+    const err = cur as {
+      name?: string;
+      message?: string;
+      code?: number | string;
+      logs?: string[];
+      error?: unknown;
+      cause?: unknown;
+      originalError?: unknown;
+    };
+    const piece = [err.name, err.code !== undefined ? `código ${err.code}` : null, err.message]
+      .filter(Boolean)
+      .join(": ");
+    if (piece && !parts.includes(piece)) parts.push(piece);
+    if (Array.isArray(err.logs)) logs.push(...err.logs);
+    cur = err.error ?? err.cause ?? err.originalError;
+  }
+  const detail = [parts.join(" → ") || String(e), logs.length ? `Logs: ${logs.slice(-4).join(" | ")}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+
+  const t = detail.toLowerCase();
+  const hint = t.includes("reject")
+    ? "Se rechazó la transacción en Phantom."
+    : t.includes("no record of a prior credit") || t.includes("insufficient")
+      ? "La wallet no tiene SOL suficiente en devnet. Revisa que Phantom esté en Devnet (no Testnet) y que tenga saldo."
+      : t.includes("already in use")
+        ? "El canal ya existe. Recarga la página."
+        : t.includes("blockhash")
+          ? "La red tardó demasiado en confirmar. Recarga la página e intenta otra vez."
+          : t.includes("unexpected error")
+            ? "Phantom no dio más detalle. Revisa que esté en Devnet (no Testnet), quita el sitio de las apps conectadas en Phantom y vuelve a conectar."
+            : null;
+  return { hint, detail };
+}
+
 type ChannelInfo = {
   availableSol: number;
   totalWh: number;
@@ -38,7 +79,9 @@ export function ChannelPanel() {
   const [meterKey, setMeterKey] = useState<string | null>(null);
   const [depositSol, setDepositSol] = useState("0.1");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; tx?: string; error?: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; tx?: string; error?: boolean; detail?: string } | null>(
+    null
+  );
 
   const buyer = wallet?.publicKey ?? null;
   const isSeller = buyer?.equals(SELLER) ?? false;
@@ -95,7 +138,11 @@ export function ChannelPanel() {
       setMessage({ text: `${label}: listo`, tx });
       await refresh();
     } catch (e) {
-      setMessage({ text: `${label} falló: ${(e as Error).message}`, error: true });
+      console.error(`[SolarP2P] ${label} falló:`, e);
+      const { hint, detail } = describeError(e);
+      setMessage({ text: `${label} falló.${hint ? ` ${hint}` : ""}`, error: true, detail });
+      // A veces la transacción entra aunque Phantom reporte error: se vuelve a leer el canal
+      void refresh();
     } finally {
       setBusy(false);
     }
@@ -229,6 +276,9 @@ export function ChannelPanel() {
             <a className="underline" href={explorerTxUrl(message.tx)} target="_blank" rel="noreferrer">
               ver en el explorador
             </a>
+          )}
+          {message.detail && (
+            <span className="mt-1 block break-all text-xs text-slate-500">Detalle técnico: {message.detail}</span>
           )}
         </p>
       )}
