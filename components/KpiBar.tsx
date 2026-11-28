@@ -2,6 +2,7 @@
 
 import { Coins, Leaf, PiggyBank, Zap } from "lucide-react";
 import type { Totals } from "@/app/api/transactions/route";
+import { plural } from "@/lib/text";
 
 // Bloque 1: los 4 indicadores, calculados desde las transacciones guardadas en Supabase.
 export function KpiBar({ totals }: { totals: Totals | null }) {
@@ -11,7 +12,7 @@ export function KpiBar({ totals }: { totals: Totals | null }) {
       icon: Zap,
       label: "Energía P2P total",
       value: `${t.energyKwh.toFixed(3)} kWh`,
-      note: `${t.count} liquidaciones en Solana`,
+      note: `${plural(t.count, "pago", "pagos")} en Solana`,
     },
     {
       icon: PiggyBank,

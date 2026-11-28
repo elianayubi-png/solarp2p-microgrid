@@ -8,8 +8,8 @@ import { explorerTxUrl } from "@/lib/solana";
 export function TransactionsTable({ rows, error }: { rows: TransactionRow[]; error: string | null }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Liquidaciones en Solana devnet</h2>
-      {error && <p className="mt-2 text-sm text-red-600">No se pudieron leer las transacciones: {error}</p>}
+      <h2 className="font-semibold text-slate-900">Pagos registrados en Solana (red de prueba)</h2>
+      {error && <p className="mt-2 text-sm text-red-600">No se pudieron leer los pagos: {error}</p>}
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-slate-500">
@@ -20,14 +20,14 @@ export function TransactionsTable({ rows, error }: { rows: TransactionRow[]; err
               <th className="py-2 pr-4 text-right font-medium">Pago (SOL)</th>
               <th className="py-2 pr-4 text-right font-medium">Ahorro vecino (USD)</th>
               <th className="py-2 pr-4 text-right font-medium">CO₂ (kg)</th>
-              <th className="py-2 font-medium">Transacción</th>
+              <th className="py-2 font-medium">Comprobante</th>
             </tr>
           </thead>
           <tbody className="tabular-nums text-slate-800">
             {rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-4 text-center text-slate-500">
-                  Todavía no hay liquidaciones.
+                  Todavía no hay pagos.
                 </td>
               </tr>
             )}

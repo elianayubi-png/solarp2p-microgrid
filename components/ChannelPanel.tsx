@@ -15,6 +15,7 @@ import {
   channelPda,
   explorerTxUrl,
 } from "@/lib/solana";
+import { plural } from "@/lib/text";
 
 // El botón de Phantom solo se dibuja en el navegador (evita el error de "hydration")
 const WalletMultiButton = dynamic(
@@ -117,7 +118,7 @@ export function ChannelPanel() {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Canal de energía en Solana (devnet)</h2>
+        <h2 className="text-lg font-semibold">Depósito de la Casa Vecina en Solana</h2>
         <WalletMultiButton />
       </div>
 
@@ -134,21 +135,21 @@ export function ChannelPanel() {
         {channel && (
           <div className="space-y-1">
             <p>
-              Saldo disponible en el canal: <b>{channel.availableSol.toFixed(4)} SOL</b>
+              Saldo disponible para pagar: <b>{channel.availableSol.toFixed(4)} SOL</b>
             </p>
             <p>
-              Histórico en la cadena: <b>{(channel.totalWh / 1000).toFixed(3)} kWh</b> en{" "}
-              <b>{channel.settlements}</b> liquidaciones
+              Histórico guardado en Solana: <b>{(channel.totalWh / 1000).toFixed(3)} kWh</b> en{" "}
+              <b>{plural(channel.settlements, "pago", "pagos")}</b>
             </p>
             <p className="text-xs text-slate-500">
-              Registrado por el contrato desde que se creó el canal. No se puede editar ni borrar, a diferencia de los
-              KPIs, que muestran lo guardado en la base de datos.
+              Lo registra el contrato desde que se creó el canal y nadie puede editarlo ni borrarlo. Los indicadores de
+              arriba muestran lo guardado en la base de datos.
             </p>
           </div>
         )}
         {meterMismatch && (
           <p className="mt-1 text-red-600">
-            Este canal se creó con otra llave del medidor; las liquidaciones van a fallar.
+            Este canal se creó con otra llave del medidor; los pagos van a fallar.
           </p>
         )}
       </div>

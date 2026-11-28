@@ -6,13 +6,13 @@ import { formatHour, type TickResult } from "@/lib/simulation";
 
 // Colores categóricos validados (orden fijo, contraste revisado con el validador de la guía de gráficas).
 const SERIES = [
-  { key: "p2pKw", name: "Flujo P2P", color: "#257de0" },
+  { key: "p2pKw", name: "Energía al vecino (P2P)", color: "#257de0" },
   { key: "solarKw", name: "Generación solar", color: "#f47230" },
   { key: "houseKw", name: "Consumo Casa Solar", color: "#00b894" },
 ] as const;
 
 // Bloque 3: gráfica en tiempo real del día simulado actual.
-export function LiveChart({ history }: { history: TickResult[] }) {
+export function LiveChart({ history, current }: { history: TickResult[]; current: TickResult | null }) {
   // Solo el día en curso: desde el último reinicio a las 06:30
   let start = 0;
   for (let i = history.length - 1; i >= 0; i--) {
@@ -22,7 +22,7 @@ export function LiveChart({ history }: { history: TickResult[] }) {
     }
   }
   const data = history.slice(start).map((t) => ({ ...t, label: formatHour(t.hour) }));
-  const last = data[data.length - 1];
+  const last = current ?? data[data.length - 1];
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">

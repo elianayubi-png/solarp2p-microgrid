@@ -28,9 +28,16 @@ export function useSimulator(settle?: SettleFn) {
   const accRef = useRef(0);
   const settlingRef = useRef(false);
   const settleRef = useRef(settle);
+  const lastHourRef = useRef<number | null>(null);
 
   useEffect(() => {
     controlsRef.current = controls;
+    // Al mover un slider, el punto actual se recalcula al instante (solo la vista: no suma energía)
+    const h = lastHourRef.current;
+    if (h === null) return;
+    const updated = computeTick(h, controls);
+    setLast(updated);
+    setHistory((hist) => (hist.length ? [...hist.slice(0, -1), updated] : hist));
   }, [controls]);
   useEffect(() => {
     settleRef.current = settle;
@@ -63,6 +70,7 @@ export function useSimulator(settle?: SettleFn) {
 
   const tick = useCallback(() => {
     const result = computeTick(hourRef.current, controlsRef.current);
+    lastHourRef.current = result.hour;
 
     setLast(result);
     setHistory((h) => [...h.slice(-47), result]); // ventana de 48 ticks

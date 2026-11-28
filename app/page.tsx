@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pause, Play, Sun } from "lucide-react";
 import { useSimulator } from "@/hooks/useSimulator";
 import { formatHour, PARAMS } from "@/lib/simulation";
-import { explorerTxUrl } from "@/lib/solana";
+import { LAMPORTS_PER_SOL, explorerTxUrl } from "@/lib/solana";
 import { SolanaProviders } from "@/components/SolanaProviders";
 import { ChannelPanel } from "@/components/ChannelPanel";
 import { KpiBar } from "@/components/KpiBar";
@@ -132,7 +132,7 @@ function Dashboard() {
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">Devnet</span>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">Red de prueba (devnet)</span>
         </header>
 
         {/* Bloque 1: KPIs */}
@@ -156,13 +156,13 @@ function Dashboard() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-sm">
-              <Mini label="Irradiancia" value={`${(last?.irradiance ?? 0).toFixed(0)} W/m²`} />
-              <Mini label="Flujo P2P" value={`${(last?.p2pKw ?? 0).toFixed(3)} kW`} />
+              <Mini label="Radiación solar" value={`${(last?.irradiance ?? 0).toFixed(0)} W/m²`} />
+              <Mini label="Energía al vecino" value={`${(last?.p2pKw ?? 0).toFixed(3)} kW`} />
             </div>
 
             <div>
               <div className="flex justify-between text-sm">
-                <span>Hacia la próxima liquidación</span>
+                <span>Energía para el próximo pago</span>
                 <span className="tabular-nums">
                   {sim.accumulated.toFixed(3)} / {PARAMS.THRESHOLD_KWH} kWh
                 </span>
@@ -172,7 +172,7 @@ function Dashboard() {
               </div>
               <p className="mt-1 h-4 text-xs text-slate-500">
                 {sim.settling
-                  ? "Liquidando en Solana…"
+                  ? "Registrando el pago en Solana…"
                   : !paymentsActive && sim.accumulated >= PARAMS.THRESHOLD_KWH
                     ? "Pagos en pausa: la energía se acumula y se pagará al activarlos"
                     : ""}
@@ -181,7 +181,7 @@ function Dashboard() {
 
             <div className="space-y-3">
               <Slider
-                label="Nubosidad (k_nube)"
+                label="Factor de nubosidad (1 = día típico de agosto)"
                 min={0.1} max={1} step={0.05}
                 value={sim.controls.kNube}
                 onChange={(v) => sim.setControls((c) => ({ ...c, kNube: v }))}
@@ -202,7 +202,7 @@ function Dashboard() {
 
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={onChain} onChange={(e) => setOnChain(e.target.checked)} />
-              Liquidar en Solana devnet
+              Pagar en Solana (red de prueba)
             </label>
 
             {/* PIN del operador: reemplaza, en la simulación, la firma de un medidor físico */}
@@ -237,7 +237,7 @@ function Dashboard() {
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm"
-                    placeholder="Sin PIN, la simulación corre pero no paga"
+                    placeholder="Escribe el PIN"
                   />
                   <button type="submit" className="rounded-lg bg-slate-900 px-3 py-1 text-sm text-white">
                     Activar
@@ -249,20 +249,20 @@ function Dashboard() {
 
             {lastSettle && (
               <p className="text-sm text-emerald-700">
-                Último pago: {lastSettle.energyKwh.toFixed(3)} kWh → {lastSettle.amountLamports.toLocaleString("es-EC")}{" "}
-                lamports ·{" "}
+                Último pago: {lastSettle.energyKwh.toFixed(3)} kWh →{" "}
+                {(lastSettle.amountLamports / LAMPORTS_PER_SOL).toFixed(6)} SOL ·{" "}
                 <a className="underline" href={explorerTxUrl(lastSettle.txHash)} target="_blank" rel="noreferrer">
-                  ver transacción
+                  ver comprobante
                 </a>
               </p>
             )}
-            {settleError && <p className="text-sm text-red-600">Liquidación: {settleError}</p>}
-            {sim.telemetryError && <p className="text-sm text-red-600">Telemetría: {sim.telemetryError}</p>}
+            {settleError && <p className="text-sm text-red-600">Pago: {settleError}</p>}
+            {sim.telemetryError && <p className="text-sm text-red-600">Registro de datos: {sim.telemetryError}</p>}
           </aside>
 
           {/* Bloque 3: gráfica + panel del canal */}
           <div className="space-y-5">
-            <LiveChart history={sim.history} />
+            <LiveChart history={sim.history} current={sim.last} />
             <ChannelPanel />
           </div>
         </div>

@@ -66,7 +66,7 @@ export async function POST(request: Request) {
   const dtS = ultimo ? (Date.now() - new Date(ultimo.created_at).getTime()) / 1000 : 60;
   if (dtS < MIN_SECONDS_BETWEEN_PAYMENTS) {
     return NextResponse.json(
-      { ok: false, error: `Pago demasiado seguido (${dtS.toFixed(1)} s desde el anterior)` },
+      { ok: false, error: `Pago demasiado seguido (${dtS.toFixed(1)} s desde el anterior). Se reintentará.` },
       { status: 429 }
     );
   }
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: `Energía imposible: ${(energyWh / 1000).toFixed(3)} kWh en ${dtS.toFixed(0)} s (máximo ${eMaxKwh.toFixed(3)})`,
+        error: `Energía mayor a la posible: ${(energyWh / 1000).toFixed(3)} kWh en ${dtS.toFixed(0)} s (máximo ${eMaxKwh.toFixed(3)}). Se reintentará.`,
       },
       { status: 422 }
     );
