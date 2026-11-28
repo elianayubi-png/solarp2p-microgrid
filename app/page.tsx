@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { Activity, House, ListOrdered, Pause, Play, Sun } from "lucide-react";
+import { Activity, CircleCheck, House, ListOrdered, Pause, Play, Sun, X } from "lucide-react";
 import { useSimulator } from "@/hooks/useSimulator";
 import { formatHour, PARAMS } from "@/lib/simulation";
 import { LAMPORTS_PER_SOL, SELLER, explorerTxUrl, shortAddress } from "@/lib/solana";
 import { SolanaProviders } from "@/components/SolanaProviders";
 import { ChannelPanel } from "@/components/ChannelPanel";
 import { KpiBar } from "@/components/KpiBar";
+import { EnergyFlow, ROLE } from "@/components/EnergyFlow";
 import { LiveChart } from "@/components/LiveChart";
 import { TransactionsTable } from "@/components/TransactionsTable";
 import type { BuyerSummary, Totals, TransactionRow } from "@/app/api/transactions/route";
@@ -23,11 +24,11 @@ export default function Home() {
 
 type Tab = "sim" | "solar" | "vecina" | "registro";
 
-const TABS: { id: Tab; label: string; icon: typeof Sun }[] = [
-  { id: "sim", label: "Simulación", icon: Activity },
-  { id: "solar", label: "Casa Solar (vende)", icon: Sun },
-  { id: "vecina", label: "Casa Vecina (compra)", icon: House },
-  { id: "registro", label: "Registro de pagos", icon: ListOrdered },
+const TABS: { id: Tab; label: string; icon: typeof Sun; color: string }[] = [
+  { id: "sim", label: "Simulación", icon: Activity, color: "#0f172a" },
+  { id: "solar", label: "Casa Solar (vende)", icon: Sun, color: ROLE.solar },
+  { id: "vecina", label: "Casa Vecina (compra)", icon: House, color: ROLE.vecina },
+  { id: "registro", label: "Registro de pagos", icon: ListOrdered, color: ROLE.solana },
 ];
 
 type SettleResult = { txHash: string; energyKwh: number; amountLamports: number; dbError: string | null };
@@ -44,6 +45,7 @@ function Dashboard() {
   const [pinOk, setPinOk] = useState(false);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("sim");
+  const [toast, setToast] = useState<SettleResult | null>(null);
 
   // El PIN se recuerda solo en esta pestaña (se borra al cerrarla)
   useEffect(() => {
@@ -119,6 +121,7 @@ function Dashboard() {
         }
         setSettleError(data.dbError ? `Pago hecho, pero no se guardó en Supabase: ${data.dbError}` : null);
         setLastSettle(data);
+        setToast(data);
         void loadTransactions();
         return true;
       } catch (e) {
@@ -133,6 +136,13 @@ function Dashboard() {
   const sim = useSimulator(paymentsActive ? settleOnChain : undefined, pinOk ? pin : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
   const last = sim.last;
+
+  // El aviso de pago desaparece solo después de unos segundos
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   return (
     <main className="min-h-screen bg-slate-50 font-sans text-slate-900">
@@ -176,19 +186,18 @@ function Dashboard() {
 
         {/* Pestañas */}
         <nav className="flex flex-wrap gap-2 border-b border-slate-200" role="tablist">
-          {TABS.map(({ id, label, icon: Icon }) => (
+          {TABS.map(({ id, label, icon: Icon, color }) => (
             <button
               key={id}
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${
-                tab === id
-                  ? "border-slate-900 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+              style={tab === id ? { borderBottomColor: color } : undefined}
+              className={`-mb-px inline-flex items-center gap-2 border-b-[3px] px-3 py-2 text-sm font-medium ${
+                tab === id ? "text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Icon size={16} aria-hidden />
+              <Icon size={16} aria-hidden style={{ color }} />
               {label}
             </button>
           ))}
@@ -197,6 +206,7 @@ function Dashboard() {
         {/* Pestaña 1: la simulación */}
         {tab === "sim" && (
           <div className="space-y-5">
+            <EnergyFlow last={last} running={sim.running} paymentsActive={paymentsActive} progress={progress} />
             <KpiBar totals={totals} />
             <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
               <aside className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -212,7 +222,7 @@ function Dashboard() {
                 </span>
               </div>
               <div className="mt-1 h-2.5 w-full rounded-full bg-slate-200">
-                <div className="h-2.5 rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
+                <div className="h-2.5 rounded-full bg-violet-600 transition-all" style={{ width: `${progress}%` }} />
               </div>
               <p className="mt-1 h-4 text-xs text-slate-500">
                 {sim.settling
@@ -323,13 +333,15 @@ function Dashboard() {
         {tab === "vecina" && (
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-3">
-              <Card label="Recibiendo ahora" value={`${(last?.p2pKw ?? 0).toFixed(3)} kW`} note="energía solar del vecino" />
+              <Card accent={ROLE.vecina} label="Recibiendo ahora" value={`${(last?.p2pKw ?? 0).toFixed(3)} kW`} note="energía solar del vecino" />
               <Card
+                accent={ROLE.vecina}
                 label="Tu demanda"
                 value={`${(last?.neighborKw ?? sim.controls.pVecino).toFixed(2)} kW`}
                 note="lo que tu casa necesita"
               />
               <Card
+                accent={ROLE.solana}
                 label="Pagos en esta sesión"
                 value={`${sim.settlements}`}
                 note={`${sim.settledKwh.toFixed(3)} kWh pagados`}
@@ -344,7 +356,7 @@ function Dashboard() {
                   </span>
                 </div>
                 <div className="mt-1 h-2.5 w-full rounded-full bg-slate-200">
-                  <div className="h-2.5 rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
+                  <div className="h-2.5 rounded-full bg-violet-600 transition-all" style={{ width: `${progress}%` }} />
                 </div>
                 <p className="mt-1 h-4 text-xs text-slate-500">
                   {sim.settling
@@ -366,14 +378,42 @@ function Dashboard() {
 
         {/* Pestaña 4: registro de transacciones */}
         {tab === "registro" && <TransactionsTable rows={rows} error={txError} />}
+
+        {/* Aviso de pago confirmado */}
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-5 right-5 z-50 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-lg"
+            style={{ borderLeftWidth: 5, borderLeftColor: ROLE.solana }}
+          >
+            <div className="flex items-start gap-3">
+              <CircleCheck size={22} aria-hidden style={{ color: ROLE.solana }} className="mt-0.5 shrink-0" />
+              <div className="flex-1 text-sm">
+                <div className="font-semibold">Pago confirmado en Solana</div>
+                <div className="tabular-nums text-slate-600">
+                  {toast.energyKwh.toFixed(3)} kWh → {(toast.amountLamports / LAMPORTS_PER_SOL).toFixed(6)} SOL
+                </div>
+                <a className="underline" href={explorerTxUrl(toast.txHash)} target="_blank" rel="noreferrer">
+                  ver comprobante
+                </a>
+              </div>
+              <button onClick={() => setToast(null)} aria-label="Cerrar aviso" className="text-slate-400 hover:text-slate-700">
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );
 }
 
-function Card({ label, value, note }: { label: string; value: string; note?: string }) {
+function Card({ label, value, note, accent }: { label: string; value: string; note?: string; accent?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div
+      className="rounded-xl border border-slate-200 bg-white p-4"
+      style={accent ? { borderTopWidth: 4, borderTopColor: accent } : undefined}
+    >
       <div className="text-xs text-slate-500">{label}</div>
       <div className="text-2xl font-semibold tabular-nums">{value}</div>
       {note && <div className="text-xs text-slate-500">{note}</div>}
@@ -420,12 +460,15 @@ function SolarHouseView({
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card label="Producción solar ahora" value={`${solar.toFixed(3)} kW`} note="paneles de 3.3 kWp" />
-        <Card label="Consumo propio" value={`${house.toFixed(2)} kW`} note="lo que usa la Casa Solar" />
-        <Card label="Vendiendo al vecino" value={`${sold.toFixed(3)} kW`} note={`excedente disponible ${surplus.toFixed(3)} kW`} />
-        <Card label="Total cobrado" value={`${t.incomeSol.toFixed(6)} SOL`} note={`$${t.incomeUsd.toFixed(4)} · ${t.energyKwh.toFixed(3)} kWh vendidos`} />
+        <Card accent={ROLE.solar} label="Producción solar ahora" value={`${solar.toFixed(3)} kW`} note="paneles de 3.3 kWp" />
+        <Card accent={ROLE.solar} label="Consumo propio" value={`${house.toFixed(2)} kW`} note="lo que usa la Casa Solar" />
+        <Card accent={ROLE.vecina} label="Vendiendo al vecino" value={`${sold.toFixed(3)} kW`} note={`excedente disponible ${surplus.toFixed(3)} kW`} />
+        <Card accent={ROLE.solana} label="Total cobrado" value={`${t.incomeSol.toFixed(6)} SOL`} note={`$${t.incomeUsd.toFixed(4)} · ${t.energyKwh.toFixed(3)} kWh vendidos`} />
       </div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+      <div
+        className="rounded-xl border border-slate-200 bg-white p-4 text-sm"
+        style={{ borderLeftWidth: 4, borderLeftColor: ROLE.solar }}
+      >
         <div className="text-xs text-slate-500">Wallet de la Casa Solar (recibe los pagos)</div>
         <div className="mt-1 flex flex-wrap items-baseline gap-3">
           <a
@@ -445,7 +488,7 @@ function SolarHouseView({
       </div>
 
       {/* Resumen por cada Casa Vecina a la que se le vendió energía */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4" style={{ borderTopWidth: 4, borderTopColor: ROLE.solar }}>
         <h2 className="font-semibold">Ventas por Casa Vecina</h2>
         <p className="text-xs text-slate-500">Cuánta energía le vendió la Casa Solar a cada vecino y cuánto le ha pagado.</p>
         <div className="mt-3 overflow-x-auto">

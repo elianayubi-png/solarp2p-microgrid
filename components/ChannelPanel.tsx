@@ -180,7 +180,10 @@ export function ChannelPanel() {
   const meterMismatch = channel && meterKey && channel.meterAuthority !== meterKey;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+    <section
+      className="rounded-xl border border-slate-200 bg-white p-4 text-sm"
+      style={{ borderTopWidth: 4, borderTopColor: "#257de0" }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Tu depósito como Casa Vecina</h2>

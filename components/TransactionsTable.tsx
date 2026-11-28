@@ -7,7 +7,10 @@ import { explorerTxUrl, shortAddress } from "@/lib/solana";
 // Bloque 4: tabla en vivo de liquidaciones desde Supabase, con enlace al explorador de Solana.
 export function TransactionsTable({ rows, error }: { rows: TransactionRow[]; error: string | null }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section
+      className="rounded-xl border border-slate-200 bg-white p-4"
+      style={{ borderTopWidth: 4, borderTopColor: "#7c3aed" }}
+    >
       <h2 className="font-semibold text-slate-900">Pagos registrados en Solana (red de prueba)</h2>
       {error && <p className="mt-2 text-sm text-red-600">No se pudieron leer los pagos: {error}</p>}
       <div className="mt-3 overflow-x-auto">
