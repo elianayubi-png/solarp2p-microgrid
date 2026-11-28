@@ -10,7 +10,10 @@ import { computeTick, nextHour, PARAMS, type Controls, type TickResult } from "@
  */
 export type SettleFn = (energyKwh: number) => Promise<boolean>;
 
-export function useSimulator(settle?: SettleFn) {
+/**
+ * meterPin: clave del medidor. Sin ella, la simulación corre pero no guarda lecturas ni paga.
+ */
+export function useSimulator(settle?: SettleFn, meterPin?: string) {
   const [running, setRunning] = useState(false);
   const [controls, setControls] = useState<Controls>({ kNube: 1, pCasa: 0.5, pVecino: 1 });
   const [hour, setHour] = useState(DAY_START);
@@ -28,6 +31,7 @@ export function useSimulator(settle?: SettleFn) {
   const accRef = useRef(0);
   const settlingRef = useRef(false);
   const settleRef = useRef(settle);
+  const pinRef = useRef(meterPin);
   const lastHourRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -42,6 +46,9 @@ export function useSimulator(settle?: SettleFn) {
   useEffect(() => {
     settleRef.current = settle;
   }, [settle]);
+  useEffect(() => {
+    pinRef.current = meterPin;
+  }, [meterPin]);
 
   const runSettlement = useCallback(async () => {
     // El "candado": nunca dos liquidaciones a la vez
@@ -78,17 +85,21 @@ export function useSimulator(settle?: SettleFn) {
     accRef.current += result.energyKwh;
     setAccumulated(accRef.current);
 
-    // Guardar en Supabase sin detener el reloj
-    fetch("/api/telemetry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(result),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        setTelemetryError(data.ok ? null : data.error ?? "Error desconocido");
+    // Guardar la lectura en Supabase sin detener el reloj (solo con la clave del medidor)
+    if (pinRef.current) {
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...result, pin: pinRef.current }),
       })
-      .catch((e) => setTelemetryError(String(e)));
+        .then(async (res) => {
+          const data = await res.json();
+          setTelemetryError(data.ok ? null : data.error ?? "Error desconocido");
+        })
+        .catch((e) => setTelemetryError(String(e)));
+    } else {
+      setTelemetryError(null);
+    }
 
     void runSettlement();
 

@@ -113,7 +113,7 @@ function Dashboard() {
   );
 
   const paymentsActive = onChain && pinOk;
-  const sim = useSimulator(paymentsActive ? settleOnChain : undefined);
+  const sim = useSimulator(paymentsActive ? settleOnChain : undefined, pinOk ? pin : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
   const last = sim.last;
 
