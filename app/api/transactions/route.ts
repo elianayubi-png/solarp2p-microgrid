@@ -10,6 +10,7 @@ export type TransactionRow = {
   neighbor_savings_usd: number;
   co2_saved_kg: number;
   tx_hash: string;
+  buyer_wallet: string;
 };
 
 export type Totals = {
@@ -27,7 +28,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("transactions")
-    .select("id, created_at, energy_kwh, amount_usd, amount_sol, neighbor_savings_usd, co2_saved_kg, tx_hash")
+    .select("id, created_at, energy_kwh, amount_usd, amount_sol, neighbor_savings_usd, co2_saved_kg, tx_hash, buyer_wallet")
     .order("id", { ascending: false })
     .limit(1000);
 

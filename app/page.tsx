@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { Pause, Play, Sun } from "lucide-react";
 import { useSimulator } from "@/hooks/useSimulator";
 import { formatHour, PARAMS } from "@/lib/simulation";
@@ -86,14 +87,18 @@ function Dashboard() {
     return () => clearInterval(id);
   }, [loadTransactions]);
 
-  // Liquidación real: el servidor firma con la llave del medidor y paga en Solana
+  // La Casa Vecina es la wallet conectada en Phantom
+  const { publicKey } = useWallet();
+  const buyer = publicKey?.toBase58() ?? null;
+
+  // Liquidación real: el servidor firma con la llave del medidor y paga desde el canal de esa wallet
   const settleOnChain = useCallback(
     async (energyKwh: number) => {
       try {
         const res = await fetch("/api/settle", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ energyKwh, pin }),
+          body: JSON.stringify({ energyKwh, pin, buyer }),
         });
         const data = await res.json();
         if (!data.ok) {
@@ -109,10 +114,10 @@ function Dashboard() {
         return false;
       }
     },
-    [loadTransactions, pin]
+    [loadTransactions, pin, buyer]
   );
 
-  const paymentsActive = onChain && pinOk;
+  const paymentsActive = onChain && pinOk && !!buyer;
   const sim = useSimulator(paymentsActive ? settleOnChain : undefined, pinOk ? pin : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
   const last = sim.last;
@@ -174,7 +179,11 @@ function Dashboard() {
                 {sim.settling
                   ? "Registrando el pago en Solana…"
                   : !paymentsActive && sim.accumulated >= PARAMS.THRESHOLD_KWH
-                    ? "Pagos en pausa: la energía se acumula y se pagará al ingresar la clave del medidor"
+                    ? !pinOk
+                      ? "Pagos en pausa: la energía se acumula y se pagará al ingresar la clave del medidor"
+                      : !buyer
+                        ? "Pagos en pausa: conecta Phantom para pagar desde tu canal"
+                        : "Pagos en pausa: activa la casilla para pagar en Solana"
                     : ""}
               </p>
             </div>

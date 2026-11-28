@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { AnchorProvider, BN, Program } from "@coral-xyz/anchor";
-import { Connection, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { Connection, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { getMeterKeypair } from "@/lib/meter";
 import { supabase } from "@/lib/supabase";
 import { PARAMS, round } from "@/lib/simulation";
 import { SOLAR_DATA } from "@/lib/solarData";
 import { checkDemoPin, pinErrorMessage } from "@/lib/pin";
 import {
-  BUYER,
   IDL,
   LAMPORTS_PER_SOL,
   PROGRAM_ID,
@@ -28,12 +27,14 @@ const TICK_MARGIN = 2; // ticks extra: devnet puede tardar en confirmar el pago 
 export async function POST(request: Request) {
   let energyKwh: number;
   let pin: unknown;
+  let buyer: PublicKey;
   try {
     const body = await request.json();
     energyKwh = Number(body.energyKwh);
     pin = body.pin;
+    buyer = new PublicKey(String(body.buyer)); // la Casa Vecina = la wallet conectada en Phantom
   } catch {
-    return NextResponse.json({ ok: false, error: "JSON inválido" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Datos inválidos o falta la wallet de la Casa Vecina" }, { status: 400 });
   }
 
   // 1) Solo el operador del demo (quien conoce el PIN) puede reportar energía para pagar
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
   const { data: ultimo, error: lastError } = await supabase
     .from("transactions")
     .select("created_at")
+    .eq("buyer_wallet", buyer.toBase58()) // límites por cada Casa Vecina
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -107,14 +109,14 @@ export async function POST(request: Request) {
 
     txHash = await program.methods
       .settleEnergy(new BN(energyWh))
-      .accounts({ channel: channelPda(), seller: SELLER, meterAuthority: meter.publicKey })
+      .accounts({ channel: channelPda(buyer), seller: SELLER, meterAuthority: meter.publicKey })
       .rpc();
   } catch (e) {
     const msg = (e as Error).message ?? String(e);
     const friendly = msg.includes("InsufficientDeposit")
       ? "El depósito del canal no alcanza. La Casa Vecina debe depositar más SOL."
       : msg.includes("AccountNotInitialized") || msg.includes("3012")
-        ? "El canal todavía no existe. Créalo desde Phantom con la Casa Vecina."
+        ? "Tu wallet todavía no tiene canal. Créalo y deposita en el panel de Phantom."
         : msg;
     return NextResponse.json({ ok: false, error: friendly }, { status: 500 });
   }
@@ -129,7 +131,7 @@ export async function POST(request: Request) {
     neighbor_savings_usd: round(kwh * (PARAMS.T_RED - PARAMS.T_P2P), 4),
     co2_saved_kg: round(kwh * PARAMS.CO2_KG_PER_KWH, 4),
     seller_wallet: SELLER.toBase58(),
-    buyer_wallet: BUYER.toBase58(),
+    buyer_wallet: buyer.toBase58(),
     tx_hash: txHash,
   };
   const { error } = await supabase.from("transactions").insert(row);
