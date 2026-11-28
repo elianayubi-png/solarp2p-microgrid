@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AnchorProvider, BN, BorshAccountsCoder, Program } from "@coral-xyz/anchor";
 import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { useAnchorWallet, useConnection } from "@solana/wallet-adapter-react";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import dynamic from "next/dynamic";
 import {
   BUYER,
   IDL,
@@ -15,6 +15,12 @@ import {
   channelPda,
   explorerTxUrl,
 } from "@/lib/solana";
+
+// El botón de Phantom solo se dibuja en el navegador (evita el error de "hydration")
+const WalletMultiButton = dynamic(
+  () => import("@solana/wallet-adapter-react-ui").then((m) => m.WalletMultiButton),
+  { ssr: false }
+);
 
 type ChannelInfo = {
   availableSol: number;
