@@ -1,0 +1,60 @@
+import { NextResponse, connection } from "next/server";
+import { supabase } from "@/lib/supabase";
+
+export type TransactionRow = {
+  id: number;
+  created_at: string;
+  energy_kwh: number;
+  amount_usd: number;
+  amount_sol: number;
+  neighbor_savings_usd: number;
+  co2_saved_kg: number;
+  tx_hash: string;
+};
+
+export type Totals = {
+  energyKwh: number;
+  savingsUsd: number;
+  incomeUsd: number;
+  incomeSol: number;
+  co2Kg: number;
+  count: number;
+};
+
+// Últimas transacciones + totales para los KPIs del dashboard.
+export async function GET() {
+  await connection();
+
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("id, created_at, energy_kwh, amount_usd, amount_sol, neighbor_savings_usd, co2_saved_kg, tx_hash")
+    .order("id", { ascending: false })
+    .limit(1000);
+
+  if (error) {
+    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  }
+
+  const rows = (data ?? []).map((r) => ({
+    ...r,
+    energy_kwh: Number(r.energy_kwh),
+    amount_usd: Number(r.amount_usd),
+    amount_sol: Number(r.amount_sol),
+    neighbor_savings_usd: Number(r.neighbor_savings_usd),
+    co2_saved_kg: Number(r.co2_saved_kg),
+  })) as TransactionRow[];
+
+  const totals: Totals = rows.reduce(
+    (t, r) => ({
+      energyKwh: t.energyKwh + r.energy_kwh,
+      savingsUsd: t.savingsUsd + r.neighbor_savings_usd,
+      incomeUsd: t.incomeUsd + r.amount_usd,
+      incomeSol: t.incomeSol + r.amount_sol,
+      co2Kg: t.co2Kg + r.co2_saved_kg,
+      count: t.count + 1,
+    }),
+    { energyKwh: 0, savingsUsd: 0, incomeUsd: 0, incomeSol: 0, co2Kg: 0, count: 0 }
+  );
+
+  return NextResponse.json({ ok: true, totals, rows: rows.slice(0, 20) });
+}

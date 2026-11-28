@@ -109,7 +109,7 @@ export function ChannelPanel() {
   const meterMismatch = channel && meterKey && channel.meterAuthority !== meterKey;
 
   return (
-    <section className="mt-6 rounded border p-4 text-sm">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Canal de energía en Solana (devnet)</h2>
         <WalletMultiButton />

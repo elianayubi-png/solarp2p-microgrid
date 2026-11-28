@@ -1,144 +1,197 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Pause, Play, Sun } from "lucide-react";
 import { useSimulator } from "@/hooks/useSimulator";
 import { formatHour, PARAMS } from "@/lib/simulation";
 import { explorerTxUrl } from "@/lib/solana";
 import { SolanaProviders } from "@/components/SolanaProviders";
 import { ChannelPanel } from "@/components/ChannelPanel";
+import { KpiBar } from "@/components/KpiBar";
+import { LiveChart } from "@/components/LiveChart";
+import { TransactionsTable } from "@/components/TransactionsTable";
+import type { Totals, TransactionRow } from "@/app/api/transactions/route";
 
-// Pantalla de prueba (Fases 3 y 4). En la Fase 5 se reemplaza por el dashboard completo.
 export default function Home() {
   return (
     <SolanaProviders>
-      <Simulator />
+      <Dashboard />
     </SolanaProviders>
   );
 }
 
 type SettleResult = { txHash: string; energyKwh: number; amountLamports: number; dbError: string | null };
 
-function Simulator() {
+function Dashboard() {
   const [onChain, setOnChain] = useState(true);
   const [lastSettle, setLastSettle] = useState<SettleResult | null>(null);
   const [settleError, setSettleError] = useState<string | null>(null);
+  const [totals, setTotals] = useState<Totals | null>(null);
+  const [rows, setRows] = useState<TransactionRow[]>([]);
+  const [txError, setTxError] = useState<string | null>(null);
 
-  // Liquidación real: el servidor firma con la llave del medidor y paga en Solana
-  const settleOnChain = useCallback(async (energyKwh: number) => {
+  const loadTransactions = useCallback(async () => {
     try {
-      const res = await fetch("/api/settle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ energyKwh }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        setSettleError(data.error ?? "Error desconocido");
-        return false;
-      }
-      setSettleError(data.dbError ? `Pago hecho, pero no se guardó en Supabase: ${data.dbError}` : null);
-      setLastSettle(data);
-      return true;
+      const data = await (await fetch("/api/transactions")).json();
+      if (!data.ok) throw new Error(data.error);
+      setTotals(data.totals);
+      setRows(data.rows);
+      setTxError(null);
     } catch (e) {
-      setSettleError(String(e));
-      return false;
+      setTxError((e as Error).message);
     }
   }, []);
 
+  useEffect(() => {
+    void loadTransactions();
+    const id = setInterval(loadTransactions, 10000);
+    return () => clearInterval(id);
+  }, [loadTransactions]);
+
+  // Liquidación real: el servidor firma con la llave del medidor y paga en Solana
+  const settleOnChain = useCallback(
+    async (energyKwh: number) => {
+      try {
+        const res = await fetch("/api/settle", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ energyKwh }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          setSettleError(data.error ?? "Error desconocido");
+          return false;
+        }
+        setSettleError(data.dbError ? `Pago hecho, pero no se guardó en Supabase: ${data.dbError}` : null);
+        setLastSettle(data);
+        void loadTransactions();
+        return true;
+      } catch (e) {
+        setSettleError(String(e));
+        return false;
+      }
+    },
+    [loadTransactions]
+  );
+
   const sim = useSimulator(onChain ? settleOnChain : undefined);
   const progress = Math.min(100, (sim.accumulated / PARAMS.THRESHOLD_KWH) * 100);
+  const last = sim.last;
 
   return (
-    <main className="mx-auto max-w-3xl p-6 font-sans">
-      <h1 className="text-2xl font-bold">SolarP2P Microgrid — simulador</h1>
-      <p className="text-sm text-gray-500">Santa Isabel, Azuay · datos PVGIS de agosto</p>
+    <main className="min-h-screen bg-slate-50 font-sans text-slate-900">
+      <div className="mx-auto max-w-7xl space-y-5 p-5">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-amber-100 p-2 text-amber-600">
+              <Sun size={28} aria-hidden />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold">SolarP2P Microgrid</h1>
+              <p className="text-sm text-slate-500">
+                Santa Isabel, Azuay · datos reales PVGIS (agosto) · pagos P2P en Solana devnet
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">Devnet</span>
+        </header>
 
-      <ChannelPanel />
+        {/* Bloque 1: KPIs */}
+        <KpiBar totals={totals} />
 
-      <label className="mt-4 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={onChain} onChange={(e) => setOnChain(e.target.checked)} />
-        Liquidar en Solana devnet (si lo desmarcas, las liquidaciones son simuladas)
-      </label>
+        <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
+          {/* Bloque 2: controles */}
+          <aside className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between">
+              <button
+                onClick={sim.toggle}
+                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+              >
+                {sim.running ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
+                {sim.running ? "Pausar" : "Iniciar"}
+              </button>
+              <div className="text-right">
+                <div className="text-xs text-slate-500">Hora simulada</div>
+                <div className="font-mono text-3xl tabular-nums">{formatHour(last?.hour ?? sim.hour)}</div>
+              </div>
+            </div>
 
-      {lastSettle && (
-        <p className="mt-2 text-sm text-green-700">
-          Último pago: {lastSettle.energyKwh.toFixed(3)} kWh → {lastSettle.amountLamports.toLocaleString()} lamports ·{" "}
-          <a className="underline" href={explorerTxUrl(lastSettle.txHash)} target="_blank" rel="noreferrer">
-            ver transacción
-          </a>
-        </p>
-      )}
-      {settleError && <p className="mt-2 text-sm text-red-600">Liquidación: {settleError}</p>}
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <Mini label="Irradiancia" value={`${(last?.irradiance ?? 0).toFixed(0)} W/m²`} />
+              <Mini label="Flujo P2P" value={`${(last?.p2pKw ?? 0).toFixed(3)} kW`} />
+            </div>
 
-      <div className="mt-6 flex items-center gap-4">
-        <button
-          onClick={sim.toggle}
-          className="rounded bg-black px-4 py-2 font-semibold text-white"
-        >
-          {sim.running ? "Pausar" : "Iniciar"}
-        </button>
-        <span className="text-3xl font-mono">{formatHour(sim.last?.hour ?? sim.hour)}</span>
+            <div>
+              <div className="flex justify-between text-sm">
+                <span>Hacia la próxima liquidación</span>
+                <span className="tabular-nums">
+                  {sim.accumulated.toFixed(3)} / {PARAMS.THRESHOLD_KWH} kWh
+                </span>
+              </div>
+              <div className="mt-1 h-2.5 w-full rounded-full bg-slate-200">
+                <div className="h-2.5 rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
+              </div>
+              <p className="mt-1 h-4 text-xs text-slate-500">{sim.settling ? "Liquidando en Solana…" : ""}</p>
+            </div>
+
+            <div className="space-y-3">
+              <Slider
+                label="Nubosidad (k_nube)"
+                min={0.1} max={1} step={0.05}
+                value={sim.controls.kNube}
+                onChange={(v) => sim.setControls((c) => ({ ...c, kNube: v }))}
+              />
+              <Slider
+                label="Consumo Casa Solar (kW)"
+                min={0.3} max={3} step={0.1}
+                value={sim.controls.pCasa}
+                onChange={(v) => sim.setControls((c) => ({ ...c, pCasa: v }))}
+              />
+              <Slider
+                label="Demanda Casa Vecina (kW)"
+                min={0.2} max={3} step={0.1}
+                value={sim.controls.pVecino}
+                onChange={(v) => sim.setControls((c) => ({ ...c, pVecino: v }))}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={onChain} onChange={(e) => setOnChain(e.target.checked)} />
+              Liquidar en Solana devnet
+            </label>
+
+            {lastSettle && (
+              <p className="text-sm text-emerald-700">
+                Último pago: {lastSettle.energyKwh.toFixed(3)} kWh → {lastSettle.amountLamports.toLocaleString("es-EC")}{" "}
+                lamports ·{" "}
+                <a className="underline" href={explorerTxUrl(lastSettle.txHash)} target="_blank" rel="noreferrer">
+                  ver transacción
+                </a>
+              </p>
+            )}
+            {settleError && <p className="text-sm text-red-600">Liquidación: {settleError}</p>}
+            {sim.telemetryError && <p className="text-sm text-red-600">Telemetría: {sim.telemetryError}</p>}
+          </aside>
+
+          {/* Bloque 3: gráfica + panel del canal */}
+          <div className="space-y-5">
+            <LiveChart history={sim.history} />
+            <ChannelPanel />
+          </div>
+        </div>
+
+        {/* Bloque 4: tabla en vivo */}
+        <TransactionsTable rows={rows} error={txError} />
       </div>
-
-      <section className="mt-6 grid grid-cols-2 gap-3 text-sm">
-        <Stat label="Irradiancia efectiva" value={`${(sim.last?.irradiance ?? 0).toFixed(1)} W/m²`} />
-        <Stat label="Generación solar" value={`${(sim.last?.solarKw ?? 0).toFixed(3)} kW`} />
-        <Stat label="Consumo Casa Solar" value={`${(sim.last?.houseKw ?? 0).toFixed(2)} kW`} />
-        <Stat label="Demanda Casa Vecina" value={`${(sim.last?.neighborKw ?? 0).toFixed(2)} kW`} />
-        <Stat label="Flujo P2P" value={`${(sim.last?.p2pKw ?? 0).toFixed(3)} kW`} />
-        <Stat label={onChain ? "Liquidaciones en Solana" : "Liquidaciones (simuladas)"} value={`${sim.settlements} · ${sim.settledKwh.toFixed(3)} kWh`} />
-      </section>
-
-      <section className="mt-6">
-        <div className="flex justify-between text-sm">
-          <span>Hacia la próxima liquidación</span>
-          <span>
-            {sim.accumulated.toFixed(3)} / {PARAMS.THRESHOLD_KWH} kWh {sim.settling && "· liquidando…"}
-          </span>
-        </div>
-        <div className="mt-1 h-3 w-full rounded bg-gray-200">
-          <div className="h-3 rounded bg-green-500 transition-all" style={{ width: `${progress}%` }} />
-        </div>
-      </section>
-
-      <section className="mt-6 space-y-4">
-        <Slider
-          label="Nubosidad (k_nube)"
-          min={0.1} max={1} step={0.05}
-          value={sim.controls.kNube}
-          onChange={(v) => sim.setControls((c) => ({ ...c, kNube: v }))}
-        />
-        <Slider
-          label="Consumo Casa Solar (kW)"
-          min={0.3} max={3} step={0.1}
-          value={sim.controls.pCasa}
-          onChange={(v) => sim.setControls((c) => ({ ...c, pCasa: v }))}
-        />
-        <Slider
-          label="Demanda Casa Vecina (kW)"
-          min={0.2} max={3} step={0.1}
-          value={sim.controls.pVecino}
-          onChange={(v) => sim.setControls((c) => ({ ...c, pVecino: v }))}
-        />
-      </section>
-
-      <p className="mt-6 text-sm">
-        Supabase:{" "}
-        {sim.telemetryError ? (
-          <span className="text-red-600">error — {sim.telemetryError}</span>
-        ) : (
-          <span className="text-green-700">{sim.history.length > 0 ? "guardando ticks" : "esperando inicio"}</span>
-        )}
-      </p>
     </main>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Mini({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border p-3">
-      <div className="text-gray-500">{label}</div>
-      <div className="text-lg font-semibold">{value}</div>
+    <div className="rounded-lg bg-slate-50 p-2">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="font-semibold tabular-nums">{value}</div>
     </div>
   );
 }
@@ -155,11 +208,11 @@ function Slider(props: {
     <label className="block text-sm">
       <div className="flex justify-between">
         <span>{props.label}</span>
-        <span className="font-mono">{props.value.toFixed(2)}</span>
+        <span className="font-mono tabular-nums">{props.value.toFixed(2)}</span>
       </div>
       <input
         type="range"
-        className="w-full"
+        className="w-full accent-slate-900"
         min={props.min}
         max={props.max}
         step={props.step}
