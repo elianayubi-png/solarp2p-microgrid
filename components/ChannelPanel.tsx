@@ -132,10 +132,19 @@ export function ChannelPanel() {
         {channel === undefined && <p>Leyendo el canal…</p>}
         {channel === null && <p>El canal todavía no existe.</p>}
         {channel && (
-          <p>
-            Saldo disponible: <b>{channel.availableSol.toFixed(4)} SOL</b> · Energía liquidada:{" "}
-            <b>{(channel.totalWh / 1000).toFixed(3)} kWh</b> · Liquidaciones: <b>{channel.settlements}</b>
-          </p>
+          <div className="space-y-1">
+            <p>
+              Saldo disponible en el canal: <b>{channel.availableSol.toFixed(4)} SOL</b>
+            </p>
+            <p>
+              Histórico en la cadena: <b>{(channel.totalWh / 1000).toFixed(3)} kWh</b> en{" "}
+              <b>{channel.settlements}</b> liquidaciones
+            </p>
+            <p className="text-xs text-slate-500">
+              Registrado por el contrato desde que se creó el canal. No se puede editar ni borrar, a diferencia de los
+              KPIs, que muestran lo guardado en la base de datos.
+            </p>
+          </div>
         )}
         {meterMismatch && (
           <p className="mt-1 text-red-600">
