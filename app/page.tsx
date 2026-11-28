@@ -60,7 +60,7 @@ function Dashboard() {
         } catch {}
       } else {
         setPinOk(false);
-        setPinMsg(data.error ?? "PIN incorrecto");
+        setPinMsg(data.error ?? "Clave incorrecta");
       }
     } catch (e) {
       setPinOk(false);
@@ -174,7 +174,7 @@ function Dashboard() {
                 {sim.settling
                   ? "Registrando el pago en Solana…"
                   : !paymentsActive && sim.accumulated >= PARAMS.THRESHOLD_KWH
-                    ? "Pagos en pausa: la energía se acumula y se pagará al activarlos"
+                    ? "Pagos en pausa: la energía se acumula y se pagará al ingresar la clave del medidor"
                     : ""}
               </p>
             </div>
@@ -208,7 +208,7 @@ function Dashboard() {
             {/* PIN del operador: reemplaza, en la simulación, la firma de un medidor físico */}
             {pinOk ? (
               <p className="text-sm text-emerald-700">
-                PIN del demo verificado: los pagos están habilitados.{" "}
+                Clave del medidor verificada: las lecturas se pagan en Solana.{" "}
                 <button
                   className="underline"
                   onClick={() => {
@@ -230,14 +230,18 @@ function Dashboard() {
                   void verifyPin(pin);
                 }}
               >
-                <label className="block text-sm">PIN del demo (solo el equipo que presenta)</label>
+                <label className="block text-sm font-medium">Clave del medidor (simulada)</label>
+                <p className="text-xs text-slate-500">
+                  En un sistema real, cada medidor firma sus lecturas con su propia llave. En este demo, esta clave cumple
+                  ese papel: sin ella la simulación corre, pero las lecturas no se pagan.
+                </p>
                 <div className="flex gap-2">
                   <input
                     type="password"
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm"
-                    placeholder="Escribe el PIN"
+                    placeholder="Escribe la clave"
                   />
                   <button type="submit" className="rounded-lg bg-slate-900 px-3 py-1 text-sm text-white">
                     Activar

@@ -16,5 +16,5 @@ export function checkDemoPin(pin: unknown): PinCheck {
 export function pinErrorMessage(result: PinCheck): string {
   return result === "not-configured"
     ? "Falta configurar DEMO_PIN en el servidor; no se firman pagos."
-    : "PIN del demo incorrecto o faltante.";
+    : "Clave del medidor incorrecta o faltante.";
 }
