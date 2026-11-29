@@ -8,7 +8,7 @@ A virtual smart meter simulates a rooftop PV system using real PVGIS-ERA5 irradi
 |---|---|
 | 🌐 **Live demo** | https://solarp2p-microgrid.vercel.app/ |
 | ⛓️ **Program (devnet)** | [`2EsFizi72FqUZecNQzMaWfKyCGEJxFBq5FxfhozjphWN`](https://explorer.solana.com/address/2EsFizi72FqUZecNQzMaWfKyCGEJxFBq5FxfhozjphWN?cluster=devnet) |
-| 🎥 **Demo video** | _TODO: add link_ |
+| 🎥 **Demo video** | https://youtu.be/SnWSyG_dDZI |
 | 🏆 **Event** | Dev3pack Global Hackathon · 27–29 November 2026 · built during the hackathon |
 | 👤 **Team** | **P2P Solar** · Eliana Marisol Yubi Canragui (solo builder) |
 
@@ -260,7 +260,7 @@ npm run dev
 - [x] Verifiable on-chain transactions (Explorer links in the dashboard).
 - [x] Setup instructions and environment variables documented.
 - [x] Built during the event window (27–29 November 2026).
-- [ ] Demo video: _TODO: add link_.
+- [x] Demo video: https://youtu.be/SnWSyG_dDZI
 
 ## 13. Impact: technology, community and income
 
